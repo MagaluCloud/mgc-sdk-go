@@ -9,15 +9,13 @@
 [![PkgGoDev](https://pkg.go.dev/badge/github.com/MagaluCloud/mgc-sdk-go)](https://pkg.go.dev/github.com/MagaluCloud/mgc-sdk-go)
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](https://opensource.org/licenses/Apache-2.0)
 
-The MGC Go SDK provides a convenient way to interact with the Magalu Cloud API from Go applications.
+The official Go SDK for [Magalu Cloud](https://magalu.cloud/). It is the foundation of the Magalu Cloud Terraform provider and of the upcoming MGC CLI v2, and the recommended way to call Magalu Cloud APIs from Go.
 
-This is an very active project and work in progress, with many products support comming soon.
+- Documentation: [docs.magalu.cloud](https://docs.magalu.cloud/)
+- API reference for this SDK: [pkg.go.dev](https://pkg.go.dev/github.com/MagaluCloud/mgc-sdk-go)
+- Runnable examples: [`cmd/examples`](cmd/examples)
 
-For more information about Magalu Cloud, visit:
-
-- Website: [https://magalu.cloud/](https://magalu.cloud/)
-- Documentation: [https://docs.magalu.cloud/](https://docs.magalu.cloud/)
-- GitHub: [https://github.com/MagaluCloud/mgc-sdk-go](https://github.com/MagaluCloud/mgc-sdk-go)
+The project is actively developed; new products and endpoints are added regularly. Want your product here? See [Contributing](#contributing).
 
 ## Installation
 
@@ -25,777 +23,249 @@ For more information about Magalu Cloud, visit:
 go get github.com/MagaluCloud/mgc-sdk-go
 ```
 
-## Supported Products
+Requires the Go version declared in [`go.mod`](go.mod).
 
-- Compute (Virtual Machines)
-  - Instances
-  - Machine Types
-  - Images
-  - Snapshots
-- Block Storage
-  - Volumes
-  - Snapshots
-  - Volume Types
-  - Schedulers
-- Object Storage
-  - Buckets
-  - Objects
-- SSH Keys
-- Availability Zones
-- Audit
-  - Events
-  - Events Types
-- Database as a Service (DBaaS)
-  - Instances
-  - Instance Types
-  - Snapshots
-  - Replicas
-  - Engines
-  - Clusters
-  - Parameters
-- Container Registry
-  - Repositories
-  - Registries
-  - Images
-  - Credentials
-  - Proxy Caches
-- Kubernetes
-  - Clusters
-  - Flavors
-  - Info
-  - Nodepool
-  - Version
-- Load Balancer as a Service (LBaaS)
-  - Load Balancers
-  - Listeners
-  - Backends
-  - Backend Targets
-  - Health Checks
-  - Certificates
-  - Network ACLs
-- Network
-  - VPCs
-  - Subnets
-  - Ports
-  - Security Groups
-  - Rules
-  - Public IPs
-  - Subnet Pools
-  - NAT Gateways
-  - Routes
+## Quick start
+
+```go
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"os"
+
+	"github.com/MagaluCloud/mgc-sdk-go/client"
+	"github.com/MagaluCloud/mgc-sdk-go/compute"
+	"github.com/MagaluCloud/mgc-sdk-go/helpers"
+)
+
+func main() {
+	core := client.NewMgcClient(
+		client.WithAPIKey(os.Getenv("MGC_API_TOKEN")),
+		client.WithBaseURL(client.BrSe1),
+	)
+
+	vms := compute.New(core)
+
+	resp, err := vms.Instances().List(context.Background(), client.CallOptions{}, compute.ListOptions{
+		Limit: helpers.IntPtr(10),
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, vm := range resp.Instances {
+		fmt.Println(vm.ID, vm.Status)
+	}
+}
+```
+
+The pattern is the same for every product: build **one** core client, then create a product client with `<product>.New(core)` and call its services (`Instances()`, `Volumes()`, `Clusters()`...).
+
+## Supported products
+
+| Product | Package | Services |
+|---|---|---|
+| Audit | [`audit`](audit) | Events, EventTypes |
+| Availability Zones *(global)* | [`availabilityzones`](availabilityzones) | AvailabilityZones |
+| Block Storage | [`blockstorage`](blockstorage) | Volumes, Snapshots, VolumeTypes, Schedulers |
+| Compute (Virtual Machines) | [`compute`](compute) | Instances, InstanceTypes, Images (public and custom), Snapshots |
+| Container Registry | [`containerregistry`](containerregistry) | Registries, Repositories, Images, Credentials, ProxyCaches, Users, Members, Scans |
+| Database as a Service | [`dbaas`](dbaas) | Instances, InstanceTypes, Engines, Replicas, Clusters, Parameters, ParametersGroup |
+| Identity and Access Management *(global)* | [`iam`](iam) | Members, Roles, Permissions, AccessControl, ServiceAccounts, Scopes |
+| Kubernetes | [`kubernetes`](kubernetes) | Clusters, Nodepools, Flavors, Versions |
+| Load Balancer | [`lbaas`](lbaas) | NetworkLoadBalancers, NetworkListeners, NetworkBackends, NetworkBackendTargets, NetworkHealthChecks, NetworkCertificates, NetworkACLs |
+| Network | [`network`](network) | VPCs, Subnets, SubnetPools, Ports, SecurityGroups, Rules, PublicIPs, NatGateways, VpcsRoutes, VpcsPeerings |
+| Object Storage | [`objectstorage`](objectstorage) | Buckets, Objects |
+| SSH Keys *(global)* | [`sshkeys`](sshkeys) | Keys |
+| Tags *(global)* | [`tag`](tag) | Tags, Values, ResourceTypes, Resources |
 
 ## Authentication
 
-The SDK uses an API token for authentication.
+Use an API key ([how to create one](https://docs.magalu.cloud/docs/devops-tools/api-keys/overview)):
 
 ```go
-client := client.New("your-api-token")
+core := client.NewMgcClient(client.WithAPIKey(os.Getenv("MGC_API_TOKEN")))
 ```
 
-Find more information about how to generate an API token in the [Magalu Cloud documentation](https://docs.magalu.cloud/docs/devops-tools/api-keys/overview).
+Or a JWT access token (the `Bearer ` prefix is added when missing):
+
+```go
+core := client.NewMgcClient(client.WithJWToken(accessToken))
+```
+
+Never hard-code credentials; read them from the environment or a secret manager.
 
 ## Regions
 
-The Magalu Cloud API is region-based, and each service is available in specific regions. You can set the region on the client to interact with a specific region.
+Regional products use the region set on the core client. The default is `client.BrSe1`.
 
-### Brazil South East 1 (BR-SE1) - Default
-
-```go
-core := client.NewMgcClient(apiToken, client.WithBaseURL(client.BrSe1))
-```
-
-### Brazil North East 1 (BR-NE1)
+| Constant | Region |
+|---|---|
+| `client.BrSe1` | Brazil Southeast 1 (default) |
+| `client.BrNe1` | Brazil Northeast 1 |
 
 ```go
-core := client.NewMgcClient(apiToken, client.WithBaseURL(client.BrNe1))
-```
-
-## Global Services
-
-Some Magalu Cloud services operate globally and use a dedicated global endpoint (api.magalu.cloud). These global services are:
-
-- SSH Keys Management
-- Availability Zones
-
-When using global services, any region configuration set on the core client will be overridden. The service will automatically use the global endpoint.
-
-```go
-// Even if core client has a region set
-core := client.NewMgcClient(apiToken, client.WithBaseURL(client.BrSe1))
-
-// Global services will ignore the region and use global endpoint
-sshClient := sshkeys.New(core) // Uses api.magalu.cloud
-
-// To use a custom endpoint for a global service, use the service's specific option
-sshClient := sshkeys.New(core, sshkeys.WithGlobalBasePath("custom-endpoint"))
-```
-
-> **Note**: Setting a region on the core client only affects regional services. Global services will always use their global endpoint unless explicitly configured otherwise using their specific options.
-
-## Project Structure
-
-```
-mgc-sdk-go/
-├── client/         # Base client implementation and configuration
-├── compute/        # Compute service API (instances, images, machine types)
-├── objectstorage/  # Object Storage service API (buckets, objects)
-├── helpers/        # Utility functions
-├── internal/       # Internal packages
-└── cmd/            # Examples
-```
-
-## Usage Examples
-
-### Object Storage Usage
-
-The Object Storage service provides an interface for managing buckets and objects in MagaluCloud Object Storage.
-
-#### Endpoint Configuration
-
-By default, the client uses the **BR-SE1 (Brazil Southeast 1)** endpoint. You can override this using the `WithEndpoint()` option to connect to a different region:
-
-- `BrSe1`: Brazil Southeast 1 (default)
-- `BrNe1`: Brazil Northeast 1
-
-#### Creating a Client
-
-##### Default Endpoint (BR-SE1)
-
-```go
-import (
-    "context"
-    "time"
-
-    "github.com/MagaluCloud/mgc-sdk-go/client"
-    "github.com/MagaluCloud/mgc-sdk-go/objectstorage"
-)
-
-apiToken := os.Getenv("MGC_API_TOKEN")
-c := client.NewMgcClient(client.WithAPIKey(apiToken))
-
-accessKey := os.Getenv("MGC_OBJECT_STORAGE_ACCESS_KEY")
-secretKey := os.Getenv("MGC_OBJECT_STORAGE_SECRET_KEY")
-
-// Uses BR-SE1 by default
-osClient, err := objectstorage.New(c, accessKey, secretKey)
-```
-
-##### Custom Region Configuration (BR-NE1)
-
-```go
-// To use a different region, pass the WithEndpoint option
-osClient, err := objectstorage.New(c, accessKey, secretKey,
-    objectstorage.WithEndpoint(objectstorage.BrNe1))
-```
-
-#### Bucket Operations
-
-##### Listing Buckets
-
-```go
-buckets, err := osClient.Buckets().List(context.Background(), objectstorage.BucketListOptions{})
-for _, bucket := range buckets {
-    fmt.Printf("Bucket: %s (Created: %s)\n", bucket.Name, bucket.CreationDate)
-}
-```
-
-##### Creating a Bucket
-
-```go
-err := osClient.Buckets().Create(context.Background(), "my-bucket")
-```
-
-##### Checking if a Bucket Exists
-
-```go
-exists, err := osClient.Buckets().Exists(context.Background(), "my-bucket")
-if exists {
-    fmt.Println("Bucket exists")
-}
-```
-
-##### Deleting a Bucket
-
-```go
-err := osClient.Buckets().Delete(context.Background(), "my-bucket")
-```
-
-##### Bucket Policies
-
-Get the policy of a bucket:
-
-```go
-policy, err := osClient.Buckets().GetPolicy(context.Background(), "my-bucket")
-if policy != nil {
-    fmt.Printf("Policy: %+v\n", policy)
-}
-```
-
-Set a bucket policy:
-
-```go
-policy := &objectstorage.Policy{
-    Version: "2012-10-17",
-    Statement: []objectstorage.Statement{
-        {
-            Effect:   "Allow",
-            Action:   "s3:GetObject",
-            Resource: "arn:aws:s3:::my-bucket/*",
-        },
-    },
-}
-err := osClient.Buckets().SetPolicy(context.Background(), "my-bucket", policy)
-```
-
-Delete a bucket policy:
-
-```go
-err := osClient.Buckets().DeletePolicy(context.Background(), "my-bucket")
-```
-
-##### Bucket Locking
-
-Lock a bucket (enables Object Lock):
-
-```go
-err := osClient.Buckets().LockBucket(context.Background(), "my-bucket")
-```
-
-Unlock a bucket (disables Object Lock):
-
-```go
-err := osClient.Buckets().UnlockBucket(context.Background(), "my-bucket")
-```
-
-Check bucket lock status:
-
-```go
-locked, err := osClient.Buckets().GetBucketLockStatus(context.Background(), "my-bucket")
-if locked {
-    fmt.Println("Bucket is locked")
-}
-```
-
-##### CORS Configuration
-
-Set CORS configuration:
-
-```go
-corsConfig := &objectstorage.CORSConfiguration{
-    CORSRules: []objectstorage.CORSRule{
-        {
-            AllowedOrigins: []string{"https://example.com"},
-            AllowedMethods: []string{"GET", "PUT"},
-            AllowedHeaders: []string{"*"},
-            MaxAgeSeconds:  3600,
-        },
-    },
-}
-err := osClient.Buckets().SetCORS(context.Background(), "my-bucket", corsConfig)
-```
-
-Get CORS configuration:
-
-```go
-corsConfig, err := osClient.Buckets().GetCORS(context.Background(), "my-bucket")
-if corsConfig != nil {
-    fmt.Printf("CORS Rules: %+v\n", corsConfig.CORSRules)
-}
-```
-
-Delete CORS configuration:
-
-```go
-err := osClient.Buckets().DeleteCORS(context.Background(), "my-bucket")
-```
-
-##### Versioning
-
-Enable versioning:
-
-```go
-err := osClient.Buckets().EnableVersioning(context.Background(), "my-bucket")
-```
-
-Suspend versioning:
-
-```go
-err := osClient.Buckets().SuspendVersioning(context.Background(), "my-bucket")
-```
-
-Get versioning status:
-
-```go
-status, err := osClient.Buckets().GetVersioningStatus(context.Background(), "my-bucket")
-fmt.Printf("Versioning Status: %s\n", status.Status)
-```
-
-#### Object Operations
-
-##### Uploading an Object
-
-```go
-data := []byte("Hello, World!")
-err := osClient.Objects().Upload(context.Background(), "my-bucket", "hello.txt", data, "text/plain")
-```
-
-##### Downloading an Object
-
-```go
-data, err := osClient.Objects().Download(context.Background(), "my-bucket", "hello.txt", nil)
-fmt.Printf("Downloaded: %s\n", string(data))
-```
-
-Download a specific version:
-
-```go
-opts := &objectstorage.DownloadOptions{VersionID: "version-id"}
-data, err := osClient.Objects().Download(context.Background(), "my-bucket", "hello.txt", opts)
-```
-
-##### Streaming Downloads
-
-```go
-reader, err := osClient.Objects().DownloadStream(context.Background(), "my-bucket", "large-file.mp4", nil)
-if err == nil {
-    defer reader.Close()
-    // Process the stream
-    io.Copy(os.Stdout, reader)
-}
-```
-
-##### Listing Objects
-
-List objects with pagination:
-
-```go
-opts := objectstorage.ObjectListOptions{
-    Limit:  intPtr(10),
-    Offset: intPtr(0),
-    Prefix: "folder/",
-}
-objects, err := osClient.Objects().List(context.Background(), "my-bucket", opts)
-for _, obj := range objects {
-    fmt.Printf("Object: %s (Size: %d)\n", obj.Key, obj.Size)
-}
-```
-
-List all objects (without pagination):
-
-```go
-opts := objectstorage.ObjectFilterOptions{Prefix: "documents/"}
-objects, err := osClient.Objects().ListAll(context.Background(), "my-bucket", opts)
-fmt.Printf("Total objects: %d\n", len(objects))
-```
-
-##### Deleting an Object
-
-```go
-err := osClient.Objects().Delete(context.Background(), "my-bucket", "hello.txt", nil)
-```
-
-Delete a specific version:
-
-```go
-opts := &objectstorage.DeleteOptions{VersionID: "version-id"}
-err := osClient.Objects().Delete(context.Background(), "my-bucket", "hello.txt", opts)
-```
-
-##### Getting Object Metadata
-
-```go
-metadata, err := osClient.Objects().Metadata(context.Background(), "my-bucket", "hello.txt")
-if metadata != nil {
-    fmt.Printf("Size: %d, Content-Type: %s\n", metadata.Size, metadata.ContentType)
-}
-```
-
-##### Object Locking
-
-Lock an object with retention:
-
-```go
-retainUntil := time.Now().Add(24 * time.Hour)
-err := osClient.Objects().LockObject(context.Background(), "my-bucket", "important.txt", retainUntil)
-```
-
-Unlock an object:
-
-```go
-err := osClient.Objects().UnlockObject(context.Background(), "my-bucket", "important.txt")
-```
-
-Check object lock status:
-
-```go
-locked, err := osClient.Objects().GetObjectLockStatus(context.Background(), "my-bucket", "important.txt")
-if locked {
-    fmt.Println("Object is locked")
-}
-```
-
-##### Versioning
-
-List versions of an object:
-
-```go
-versions, err := osClient.Objects().ListVersions(context.Background(), "my-bucket", "hello.txt", nil)
-for _, version := range versions {
-    fmt.Printf("Version: %s (Size: %d)\n", version.VersionID, version.Size)
-}
-```
-
-### Initializing the Client
-
-```go
-import (
-    "github.com/MagaluCloud/mgc-sdk-go/client"
-    "github.com/MagaluCloud/mgc-sdk-go/compute"
-)
-
-apiToken := os.Getenv("MGC_API_TOKEN")
-c := client.NewMgcClient(client.WithAPIKey(apiToken))
-computeClient := compute.New(c)
-```
-
-### Client Configuration Options
-
-You can customize the client behavior using options:
-
-```go
-import (
-    "time"
-    "log/slog"
-)
-
-// Configure client with multiple options
-c := client.NewMgcClient(
-    apiToken,
-    client.WithTimeout(5 * time.Minute),
-    client.WithUserAgent("my-app/1.0"),
-    client.WithLogger(slog.Default().With("service", "mgc")),
-    client.WithRetryConfig(
-        3, // maxAttempts
-        1 * time.Second, // initialInterval
-        30 * time.Second, // maxInterval
-        1.5, // backoffFactor
-    ),
-    client.WithBaseURL(client.BrSe1),
+core := client.NewMgcClient(
+	client.WithAPIKey(apiToken),
+	client.WithBaseURL(client.BrNe1),
 )
 ```
 
-Available options:
+To work with two regions at the same time, create one core client per region.
 
-- `WithTimeout`: Sets the client timeout for requests
-- `WithUserAgent`: Sets a custom User-Agent header
-- `WithLogger`: Configures a custom logger
-- `WithRetryConfig`: Customizes the retry behavior
-- `WithHTTPClient`: Uses a custom HTTP client
-- `WithBaseURL`: Changes the API endpoint (useful for testing or setting a specific region to interact)
-- `WithCustomHeader`: Adds custom headers to all requests
+### Global products
 
-### Listing Instances
+SSH Keys, Availability Zones, IAM and Tags are global and always call `https://api.magalu.cloud`, whatever region the core client uses. Each accepts a `WithGlobalBasePath` option to override that endpoint.
+
+> **Known issue:** `sshkeys.New`, `availabilityzones.New` and `iam.New` currently overwrite the base URL of the core client they receive, which also affects regional clients created from the same core. Until this is fixed, build these three from a dedicated core client:
+>
+> ```go
+> regional := client.NewMgcClient(client.WithAPIKey(apiToken), client.WithBaseURL(client.BrNe1))
+> global := client.NewMgcClient(client.WithAPIKey(apiToken))
+>
+> vms := compute.New(regional)
+> keys := sshkeys.New(global)
+> ```
+>
+> `tag.New` is not affected.
+
+## Projects (`CallOptions`)
+
+Some services accept a `client.CallOptions` right after the context. Set `ProjectID` to run the call in a specific project (sent as the `X-Project-Id` header); pass `client.CallOptions{}` to use the default.
 
 ```go
-instances, err := computeClient.Instances().List(context.Background(), client.CallOptions{}, compute.ListOptions{
-    Limit:  helpers.IntPtr(10),
-    Offset: helpers.IntPtr(0),
-    Expand: []string{compute.InstanceMachineTypeExpand, compute.InstanceImageExpand},
-})
+opts := client.CallOptions{ProjectID: "550e8400-e29b-41d4-a716-446655440000"}
+
+volumes, err := blockstorage.New(core).Volumes().ListAll(ctx, opts, blockstorage.VolumeFilterOptions{})
 ```
 
-### Creating an Instance
+Currently supported in `blockstorage`, `compute` (instances, snapshots, custom images) and `kubernetes` (clusters, nodepools).
+
+## Client options
 
 ```go
-createReq := compute.CreateRequest{
-    Name: "my-test-vm",
-    MachineType: compute.IDOrName{
-        Name: helpers.StrPtr("BV1-1-40"),
-    },
-    Image: compute.IDOrName{
-        Name: helpers.StrPtr("cloud-ubuntu-24.04 LTS"),
-    },
-    Network: &compute.CreateParametersNetwork{
-        AssociatePublicIp: helpers.BoolPtr(false),
-    },
-    SshKeyName: helpers.StrPtr("my-ssh-key"),
-}
-
-id, err := computeClient.Instances().Create(context.Background(), createReq)
-```
-
-### Managing Machine Types
-
-```go
-machineTypes, err := computeClient.MachineTypes().List(context.Background(), compute.MachineTypeListOptions{})
-```
-
-### Managing Images
-
-```go
-images, err := computeClient.Images().List(context.Background(), compute.ImageListOptions{})
-```
-
-### Pagination Helpers (ListAll)
-
-Many services expose a convenience `ListAll` method that transparently walks through all paginated results and returns a single in‑memory slice. Use these helpers when you need the full dataset and do not require manual pagination control.
-
-How it works:
-
-- Starts at `_offset=0` with a service-specific default `_limit`
-- Repeats requests, incrementing offset by the page size
-- Stops when a page returns fewer items than the limit (or zero)
-- Accumulates results into a single slice which is returned
-
-Typical signatures:
-
-- `Service().List(ctx, ListOptions{ Limit, Offset, ... })` // single page
-- `Service().ListAll(ctx, FilterOptions{ ... })` // all pages (no pagination fields)
-
-Filter option structs intentionally remove `Limit` / `Offset` and keep only filterable fields (status, engine ID, type, source ID, expand, etc.).
-
-Example (Compute): list all images that match a filter
-
-```go
-computeClient := compute.New(c)
-images, err := computeClient.Images().ListAll(
-    context.Background(),
-    compute.ImageFilterOptions{
-        // Example filter fields (adjust as available)
-        Name: helpers.StrPtr("ubuntu"),
-    },
-)
-if err != nil {
-    log.Fatalf("list all images: %v", err)
-}
-fmt.Printf("Fetched %d images\n", len(images))
-```
-
-When to use which:
-
-- Use `List` if you need streaming/partial processing, custom limits, pagination UI, or to avoid loading large datasets entirely into memory.
-- Use `ListAll` for simplicity when result counts are manageable or for setup/administrative scripts.
-
-### Using Request IDs
-
-You can track requests across systems by setting a request ID in the context. The request ID must be a valid UUIDv4 string:
-
-```go
-import (
-    "context"
-    "github.com/google/uuid"
-    "github.com/MagaluCloud/mgc-sdk-go/client"
-)
-
-// Generate a valid UUIDv4 for the request
-requestID := uuid.New().String()
-
-// Create a context with request ID
-ctx := context.WithValue(context.Background(), client.RequestIDKey, requestID)
-
-// The client will automatically include the X-Request-ID header
-instances, err := computeClient.Instances().List(ctx, compute.ListOptions{})
-```
-
-The request ID will be:
-
-- Must be a valid UUIDv4 string (e.g. "123e4567-e89b-12d3-a456-426614174000")
-- Included in the request as `X-Request-ID` header
-- Logged in the client's logger
-- Returned in the response headers for tracking
-
-## Error Handling
-
-### HTTP Errors
-
-```go
-err := computeClient.Instances().Delete(ctx, id)
-if httpErr, ok := err.(*client.HTTPError); ok {
-    switch httpErr.StatusCode {
-    case 404:
-        log.Fatal("Instance not found")
-    case 403:
-        log.Fatal("Permission denied")
-    case 429:
-        log.Fatal("Rate limit exceeded")
-    }
-    log.Printf("Response body: %s", string(httpErr.Body))
-}
-```
-
-### Validation Errors
-
-```go
-_, err := computeClient.Instances().Create(ctx, compute.CreateRequest{})
-if validErr, ok := err.(*client.ValidationError); ok {
-    log.Printf("Invalid field %s: %s", validErr.Field, validErr.Message)
-}
-```
-
-### Error Types and Interfaces
-
-The SDK provides these error types:
-
-```go
-// HTTPError contains details about API request failures
-type HTTPError struct {
-    StatusCode int         // HTTP status code
-    Status     string      // Status message
-    Body       []byte      // Raw response body
-    Response   *http.Response
-}
-
-// ValidationError occurs when request parameters are invalid
-type ValidationError struct {
-    Field   string   // Which field failed validation
-    Message string   // Why the validation failed
-}
-```
-
-Common error handling patterns:
-
-```go
-// Check for specific error types
-err := computeClient.Instances().Delete(ctx, id)
-switch e := err.(type) {
-case *client.HTTPError:
-    // Handle HTTP errors (404, 403, etc)
-    fmt.Printf("HTTP %d: %s\n", e.StatusCode, e.Body)
-case *client.ValidationError:
-    // Handle validation failures
-    fmt.Printf("Invalid %s: %s\n", e.Field, e.Message)
-default:
-    // Handle other errors (context timeout, network issues)
-    fmt.Printf("Error: %v\n", err)
-}
-
-// Check if error has additional details
-if detailed, ok := err.(interface{ ErrorDetails() map[string]interface{} }); ok {
-    details := detailed.ErrorDetails()
-    fmt.Printf("Error details: %+v\n", details)
-}
-```
-
-### Retries
-
-The client automatically retries on network errors and 5xx responses:
-
-```go
-client := client.NewMgcClient(
-    apiToken,
-    client.WithRetryConfig(
-        3, // maxAttempts
-        1 * time.Second, // initialInterval
-        30 * time.Second, // maxInterval
-        1.5, // backoffFactor
-    ),
+core := client.NewMgcClient(
+	client.WithAPIKey(apiToken),
+	client.WithBaseURL(client.BrSe1),
+	client.WithTimeout(5*time.Minute),
+	client.WithUserAgent("my-app/1.0"),
+	client.WithLogger(slog.Default().With("service", "mgc")),
+	client.WithRetryConfig(3, 1*time.Second, 30*time.Second, 2.0),
+	client.WithCustomHeader("X-My-Header", "value"),
 )
 ```
 
-### Advanced HTTP Client Usage
+| Option | Default | Description |
+|---|---|---|
+| `WithAPIKey` / `WithJWToken` | — | Credentials |
+| `WithBaseURL` | `client.BrSe1` | Region or custom endpoint |
+| `WithTimeout` | 15 min | Timeout per call, including retries |
+| `WithRetryConfig` | 3 attempts, 1s → 30s, ×2 | Retries on network errors, HTTP 5xx and 429 |
+| `WithLogger` | `slog.Default()` | Structured logger |
+| `WithHTTPClient` | `http.DefaultClient` | Custom transport, proxy, TLS |
+| `WithUserAgent` | `mgc-sdk-go` | `User-Agent` header |
+| `WithCustomHeader` | — | Extra header on every request |
 
-For more advanced use cases, you can directly use the `mgc_http` package. This is useful when you need to interact with API endpoints that are not yet fully supported by the SDK.
+## Pagination
 
-#### `ExecuteSimpleRequestWithRespBody`
+Most list operations come in two forms:
 
-Use this function when you expect a response body that needs to be unmarshaled into a struct.
-
-```go
-import (
-    "context"
-    "github.com/MagaluCloud/mgc-sdk-go/internal/http"
-    "github.com/MagaluCloud/mgc-sdk-go/client"
-)
-
-type MyResponse struct {
-    ID   string `json:"id"`
-    Name string `json:"name"`
-}
-
-// Create a new request function
-newRequest := func(ctx context.Context, method, path string, body any) (*http.Request, error) {
-    return mgc_http.NewRequest(myClient.Config, ctx, method, path, body)
-}
-
-// Make the request
-var myResponse MyResponse
-_, err := mgc_http.ExecuteSimpleRequestWithRespBody(
-    context.Background(),
-    newRequest,
-    myClient.Config,
-    "GET",
-    "/my-endpoint",
-    nil, // No request body
-    nil, // No query parameters
-    &myResponse,
-)
-```
-
-#### `ExecuteSimpleRequest`
-
-Use this function for requests where you don't expect a response body, such as `DELETE` requests or other operations that return a `204 No Content` status.
+- `List(ctx, ListOptions{Limit, Offset, ...})` returns a single page.
+- `ListAll(ctx, FilterOptions{...})` walks every page and returns one slice. Its options have filters only, no `Limit`/`Offset`.
 
 ```go
-err := mgc_http.ExecuteSimpleRequest(
-    context.Background(),
-    newRequest,
-    myClient.Config,
-    "DELETE",
-    "/my-endpoint/123",
-    nil, // No request body
-    nil, // No query parameters
-)
+images, err := compute.New(core).Images().ListAll(ctx, compute.ImageFilterOptions{})
 ```
 
-#### Handling Query Parameters
+Use `List` for very large result sets or when you control paging; use `ListAll` for scripts and small or medium collections.
 
-To add query parameters to your request, you can use the `helpers.NewQueryParams` function.
+## Request IDs
+
+Put a UUIDv4 in the context to send it as `X-Request-ID` and correlate logs with Magalu Cloud support:
 
 ```go
-import "github.com/MagaluCloud/mgc-sdk-go/helpers"
-
-// ...
-
-req, _ := http.NewRequest("GET", "", nil)
-queryParams := helpers.NewQueryParams(req)
-queryParams.Add("name", helpers.StrPtr("my-resource"))
-queryParams.Add("limit", helpers.IntPtr(10))
-
-// The query parameters will be encoded and added to the request URL
-_, err := mgc_http.ExecuteSimpleRequestWithRespBody(
-    // ...
-    queryParams,
-    // ...
-)
+ctx := context.WithValue(context.Background(), client.RequestIDKey, uuid.New().String())
 ```
 
-#### Handling Optional Fields in JSON
-
-To prevent optional fields from being included in the JSON payload when they are not set, use the `omitempty` tag in your struct definitions. This is standard Go practice and is fully supported by the SDK.
+## Error handling
 
 ```go
-type MyRequest struct {
-    RequiredField string  `json:"required_field"`
-    OptionalField *string `json:"optional_field,omitempty"`
-}
+err := vms.Instances().Delete(ctx, client.CallOptions{}, id, false)
 
-// Create a request with only the required field
-reqBody := MyRequest{
-    RequiredField: "some-value",
-}
+var httpErr *client.HTTPError
+var validationErr *client.ValidationError
+var retryErr *client.RetryError
 
-// The resulting JSON will be: {"required_field":"some-value"}
-// The optional_field will be omitted.
+switch {
+case errors.As(err, &validationErr):
+	// Invalid input, rejected before any request was sent.
+	log.Printf("invalid %s: %s", validationErr.Field, validationErr.Message)
+case errors.As(err, &httpErr):
+	// The API answered with a 4xx status (or a 5xx when retries are disabled).
+	log.Printf("HTTP %d: %s", httpErr.StatusCode, httpErr.Body)
+case errors.As(err, &retryErr):
+	// Every attempt failed (network error, 5xx or 429). LastError holds the last failure.
+	log.Printf("gave up after %d attempts: %v", retryErr.Retries, retryErr.LastError)
+case err != nil:
+	// Context canceled, timeout, decoding error...
+	log.Print(err)
+}
 ```
 
-## Full Example
+## Object Storage
 
-Check the [cmd/examples](cmd/examples) directory for complete working examples of all SDK features.
+Object Storage is S3-compatible and uses separate access keys:
+
+```go
+store, err := objectstorage.New(core,
+	os.Getenv("MGC_OBJECT_STORAGE_ACCESS_KEY"),
+	os.Getenv("MGC_OBJECT_STORAGE_SECRET_KEY"),
+	objectstorage.WithEndpoint(objectstorage.BrNe1), // default: objectstorage.BrSe1
+)
+
+err = store.Buckets().Create(ctx, "my-bucket")
+err = store.Objects().Upload(ctx, "my-bucket", "hello.txt", []byte("hello"), "text/plain", nil)
+data, err := store.Objects().Download(ctx, "my-bucket", "hello.txt", nil)
+url, err := store.Objects().GetPresignedURL(ctx, "my-bucket", "hello.txt", objectstorage.GetPresignedURLOptions{})
+```
+
+Buckets also support policies, CORS, versioning and object lock; objects support streaming upload/download, directory upload/download, copy, versions, metadata and lock. See [`cmd/examples/objectstorage`](cmd/examples/objectstorage).
+
+## Examples
+
+Each product has a runnable example in [`cmd/examples`](cmd/examples):
+
+```bash
+export MGC_API_TOKEN=...
+go run ./cmd/examples/compute
+```
+
+> Examples create and delete real resources and may incur costs.
+
+## Development
+
+```bash
+go build ./...
+gofmt -l .           # must print nothing
+go vet ./...
+go test -race ./...
+```
+
+The `Makefile` has shortcuts (`make test`, `make test-race`, `make test-coverage`, `make go-fmt`, `make go-vet`). Coding agents should read [AGENTS.md](AGENTS.md) first.
 
 ## Contributing
 
-We welcome contributions from the community! Please read our [Contributing Guide](CONTRIBUTING.md) to learn about our development process, how to propose bugfixes and improvements, and how to build and test your changes.
+Magalu Cloud teams and the community are welcome to add products and features. The short version:
+
+1. Open an issue (or talk to `@MagaluCloud/terraform-cli-devs`) describing the product or endpoint, with a link to its API spec.
+2. Create a branch from `main` and follow the existing package layout; `tag/` and `blockstorage/` are good references.
+3. Add unit tests (`httptest`, no real API calls), an example under `cmd/examples/<product>`, and update the **Supported products** table.
+4. Make sure `gofmt`, `go vet` and `go test -race ./...` pass, then open a PR using the template.
+
+The full step-by-step guide is in [CONTRIBUTING.md](CONTRIBUTING.md), and the technical conventions are in [AGENTS.md](AGENTS.md).
 
 ## License
 
-This project is licensed under the Apache 2.0 License - see the [LICENSE](LICENSE) file for details.
+Apache 2.0. See [LICENSE](LICENSE).
