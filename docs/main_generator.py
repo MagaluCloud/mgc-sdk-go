@@ -36,7 +36,7 @@ class DocumentationGenerator:
         self.go_modules = [
             "client", "compute", "blockstorage", "network", "kubernetes",
             "dbaas", "containerregistry", "sshkeys", "availabilityzones",
-            "audit", "lbaas", "tag", "helpers"
+            "audit", "lbaas", "tag", "dns", "helpers"
         ]
 
     def get_project_version(self) -> str:
@@ -164,6 +164,7 @@ The MGC Go SDK provides a convenient way to interact with the Magalu Cloud API f
    modules/audit
    modules/lbaas
    modules/tag
+   modules/dns
    modules/helpers
 
 Indices and tables
@@ -523,6 +524,7 @@ mgc-sdk-go/
 ├── audit/          # Audit service API
 ├── lbaas/          # Load Balancer as a Service API
 ├── tag/            # Tags service API
+├── dns/            # Managed DNS service API
 ├── helpers/        # Utility functions
 ├── internal/       # Internal packages
 └── cmd/            # Usage examples
